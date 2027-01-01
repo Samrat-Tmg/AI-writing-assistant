@@ -1,6 +1,10 @@
-import os
-from docx import Document
-import ollama
+import sys
+
+from config import BIBLE_DIR, STORIES_DIR, STYLE_PROFILE, ollama_chat
+try:
+    from docx import Document
+except ImportError:
+    sys.exit("python-docx is missing. Run: pip install -r requirements.txt")
 from rich.console import Console
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
@@ -11,8 +15,6 @@ from rich.prompt import Confirm
 
 console = Console()
 
-STORIES_DIR = os.path.expanduser("~/Documents/stories")
-BIBLE_DIR = os.path.expanduser("~/writing-assistant/story-bible")
 
 # ═══════════════════════════════
 # HEADER
@@ -22,7 +24,7 @@ def show_header():
     console.print(Panel.fit(
         "[bold magenta]STYLE ANALYZER 🔍[/bold magenta]\n"
         "[dim]Reads your stories · Learns your voice[/dim]\n"
-        "[dim]Private · Never leaves your Mac[/dim]",
+        "[dim]Private · Never leaves your computer[/dim]",
         border_style="magenta",
         padding=(1, 4)
     ))
@@ -38,22 +40,25 @@ def read_docx(filepath):
 # LOAD STORIES
 # ═══════════════════════════════
 def load_all_stories():
-    if not os.path.exists(STORIES_DIR):
+    if not STORIES_DIR.is_dir():
+        STORIES_DIR.mkdir(parents=True, exist_ok=True)
         console.print(Panel(
-            f"[red]❌ Stories folder not found!\nExpected: {STORIES_DIR}[/red]",
+            f"[red]❌ Stories folder was missing, so I created it:\n{STORIES_DIR}\n"
+            "Copy your .docx stories into it and run this again.\n"
+            "(Set WRITING_ASSISTANT_STORIES to use another folder.)[/red]",
             border_style="red"
         ))
-        exit()
+        sys.exit(1)
 
     stories = {}
-    files = [f for f in os.listdir(STORIES_DIR) if f.endswith(".docx")]
+    files = sorted(f.name for f in STORIES_DIR.iterdir() if f.suffix.lower() == ".docx" and not f.name.startswith("~$"))
 
     if not files:
         console.print(Panel(
-            "[red]❌ No .docx files found in ~/Documents/stories/[/red]",
+            f"[red]❌ No .docx files found in {STORIES_DIR}[/red]",
             border_style="red"
         ))
-        exit()
+        sys.exit(1)
 
     table = Table(
         title="📚 Your Stories",
@@ -72,7 +77,7 @@ def load_all_stories():
     ) as progress:
         for filename in files:
             task = progress.add_task(f"Loading {filename}...", total=None)
-            path = os.path.join(STORIES_DIR, filename)
+            path = STORIES_DIR / filename
             content = read_docx(path)
             stories[filename] = content
             size = f"{len(content.split())} words"
@@ -109,21 +114,23 @@ Give a detailed analysis in each category."""
         console=console
     ) as progress:
         task = progress.add_task("analyzing", total=None)
-        response = ollama.chat(model="mistral", messages=[
-            {"role": "user", "content": prompt}
-        ])
+        try:
+            result = ollama_chat([{"role": "user", "content": prompt}])
+        except RuntimeError as exc:
+            progress.remove_task(task)
+            console.print(Panel(f"[red]❌ {exc}[/red]", border_style="red"))
+            sys.exit(1)
         progress.remove_task(task)
 
-    return response["message"]["content"]
+    return result
 
 # ═══════════════════════════════
 # SAVE PROFILE
 # ═══════════════════════════════
 def save_style_profile(analysis):
-    os.makedirs(BIBLE_DIR, exist_ok=True)
-    path = os.path.join(BIBLE_DIR, "style_profile.txt")
-    with open(path, "w") as f:
-        f.write(analysis)
+    BIBLE_DIR.mkdir(parents=True, exist_ok=True)
+    path = STYLE_PROFILE
+    path.write_text(analysis, encoding="utf-8")
     console.print(f"\n[green]✅ Style profile saved → {path}[/green]")
 
 # ═══════════════════════════════
@@ -132,7 +139,7 @@ def save_style_profile(analysis):
 def main():
     show_header()
 
-    console.print("\n[dim]Loading your stories from ~/Documents/stories/...[/dim]\n")
+    console.print(f"\n[dim]Loading your stories from {STORIES_DIR}...[/dim]\n")
     stories = load_all_stories()
 
     console.print(f"\n[bold cyan]Found {len(stories)} stories — analyzing your style...[/bold cyan]\n")
@@ -153,7 +160,7 @@ def main():
         console.print()
         console.print(Panel(
             "[bold green]✅ Style profile saved![/bold green]\n"
-            "[dim]sam_writer.py will use this automatically.[/dim]\n"
+            "[dim]writer.py will use this automatically.[/dim]\n"
             "[dim]Run this again whenever you add new stories.[/dim]",
             border_style="green",
             padding=(1, 2)

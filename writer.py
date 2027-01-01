@@ -1,31 +1,32 @@
-import os
-import ollama
+from pathlib import Path
 
-BIBLE_DIR = os.path.expanduser("~/writing-assistant/story-bible")
-OUTPUT_DIR = os.path.expanduser("~/writing-assistant/output")
+from config import OUTPUT_DIR, STYLE_PROFILE, ollama_chat
 
 def load_style_profile():
-    path = os.path.join(BIBLE_DIR, "style_profile.txt")
-    with open(path, "r") as f:
-        return f.read()
+    if not STYLE_PROFILE.exists():
+        return None
+    return STYLE_PROFILE.read_text(encoding="utf-8")
 
 def save_output(content, filename):
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-    path = os.path.join(OUTPUT_DIR, filename)
-    with open(path, "w") as f:
-        f.write(content)
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    path = OUTPUT_DIR / Path(filename).name
+    path.write_text(content, encoding="utf-8")
     print(f"\n✅ Saved to: {path}")
 
 def generate(system_prompt, user_prompt):
     print("\n✍️  Writing...\n")
-    response = ollama.chat(model="mistral", messages=[
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": user_prompt}
-    ])
-    return response["message"]["content"]
+    try:
+        return ollama_chat([
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt}
+        ])
+    except RuntimeError as exc:
+        return f"❌ {exc}"
 
 def get_system_prompt():
     style = load_style_profile()
+    if style is None:
+        return None
     return f"""You are a creative writing assistant for this specific author.
 
 AUTHOR'S STYLE PROFILE:
@@ -71,6 +72,10 @@ def get_multiline_input(prompt):
 def main():
     print("\n📚 Loading your style profile...")
     system_prompt = get_system_prompt()
+    if system_prompt is None:
+        print(f"\n❌ No style profile found at {STYLE_PROFILE}.")
+        print("Add your stories to the stories folder and run: python story_memory.py")
+        return
     print("✅ Your writing style loaded!\n")
 
     while True:
@@ -119,6 +124,9 @@ def main():
         print("\n═══════════════════════════════")
         print(result)
         print("═══════════════════════════════")
+
+        if result.startswith("❌"):
+            continue
 
         save = input("\n💾 Save this output? (y/n): ").strip().lower()
         if save == "y":
