@@ -1,19 +1,32 @@
 import sys
 
-from config import BIBLE_DIR, STORIES_DIR, STYLE_PROFILE, ollama_chat
-try:
-    from docx import Document
-except ImportError:
-    sys.exit("python-docx is missing. Run: pip install -r requirements.txt")
+from config import BIBLE_DIR, STORIES_DIR, STYLE_PROFILE, ensure_utf8_console, ollama_chat
+from stories import SUPPORTED_SUFFIXES, load_stories, sample_stories, word_count
 from rich.console import Console
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 from rich import box
-from rich.rule import Rule
 from rich.prompt import Confirm
 
 console = Console()
+
+SAMPLE_WORDS = 3000
+
+ANALYSIS_PROMPT = """You are a literary analyst. Analyze these story excerpts written by the same author and extract:
+
+1. WRITING STYLE - sentence structure, pacing, vocabulary level
+2. TONE - the mood and atmosphere of the writing
+3. RECURRING THEMES - what themes appear across stories?
+4. NARRATIVE VOICE - person and tense, and how the narrator feels
+5. SIGNATURE TECHNIQUES - what makes this writer unique?
+
+The excerpts come from {count} different stories, sampled evenly across each one.
+
+Stories:
+{sample}
+
+Give a detailed analysis in each category."""
 
 
 # ═══════════════════════════════
@@ -29,33 +42,30 @@ def show_header():
         padding=(1, 4)
     ))
 
-# ═══════════════════════════════
-# READ DOCX
-# ═══════════════════════════════
-def read_docx(filepath):
-    doc = Document(filepath)
-    return "\n".join([p.text for p in doc.paragraphs if p.text.strip()])
 
 # ═══════════════════════════════
 # LOAD STORIES
 # ═══════════════════════════════
 def load_all_stories():
+    formats = ", ".join(SUPPORTED_SUFFIXES)
     if not STORIES_DIR.is_dir():
         STORIES_DIR.mkdir(parents=True, exist_ok=True)
         console.print(Panel(
             f"[red]❌ Stories folder was missing, so I created it:\n{STORIES_DIR}\n"
-            "Copy your .docx stories into it and run this again.\n"
+            f"Copy your stories ({formats}) into it and run this again.\n"
             "(Set WRITING_ASSISTANT_STORIES to use another folder.)[/red]",
             border_style="red"
         ))
         sys.exit(1)
 
-    stories = {}
-    files = sorted(f.name for f in STORIES_DIR.iterdir() if f.suffix.lower() == ".docx" and not f.name.startswith("~$"))
+    stories, problems = load_stories(STORIES_DIR)
 
-    if not files:
+    for name, message in problems:
+        console.print(f"[yellow]⚠️  Skipped {name}: {message}[/yellow]")
+
+    if not stories:
         console.print(Panel(
-            f"[red]❌ No .docx files found in {STORIES_DIR}[/red]",
+            f"[red]❌ No readable stories ({formats}) found in {STORIES_DIR}[/red]",
             border_style="red"
         ))
         sys.exit(1)
@@ -69,74 +79,49 @@ def load_all_stories():
     table.add_column("File", style="white")
     table.add_column("Size", style="dim")
     table.add_column("Status", style="green")
-
-    with Progress(
-        SpinnerColumn(style="cyan"),
-        TextColumn("[cyan]{task.description}"),
-        console=console
-    ) as progress:
-        for filename in files:
-            task = progress.add_task(f"Loading {filename}...", total=None)
-            path = STORIES_DIR / filename
-            content = read_docx(path)
-            stories[filename] = content
-            size = f"{len(content.split())} words"
-            table.add_row(filename, size, "✅ Loaded")
-            progress.remove_task(task)
+    for name, text in stories.items():
+        table.add_row(name, f"{word_count(text):,} words", "✅ Loaded")
 
     console.print()
     console.print(table)
     return stories
 
+
 # ═══════════════════════════════
 # ANALYZE STYLE
 # ═══════════════════════════════
 def analyze_style(stories):
-    combined = "\n\n---\n\n".join(stories.values())
-    sample = " ".join(combined.split()[:3000])
-
-    prompt = f"""You are a literary analyst. Analyze these story excerpts written by the same author and extract:
-
-1. WRITING STYLE - sentence structure, pacing, vocabulary level
-2. TONE - dark, atmospheric, suspenseful, emotional?
-3. RECURRING THEMES - what themes appear across stories?
-4. NARRATIVE VOICE - first person, third person, how does narrator feel?
-5. SIGNATURE TECHNIQUES - what makes this writer unique?
-
-Stories:
-{sample}
-
-Give a detailed analysis in each category."""
+    sample = sample_stories(stories, total_words=SAMPLE_WORDS)
+    prompt = ANALYSIS_PROMPT.format(count=len(stories), sample=sample)
 
     with Progress(
         SpinnerColumn(style="magenta"),
         TextColumn("[magenta]Analyzing your writing style..."),
         console=console
     ) as progress:
-        task = progress.add_task("analyzing", total=None)
+        progress.add_task("analyzing", total=None)
         try:
-            result = ollama_chat([{"role": "user", "content": prompt}])
+            return ollama_chat([{"role": "user", "content": prompt}])
         except RuntimeError as exc:
-            progress.remove_task(task)
+            progress.stop()
             console.print(Panel(f"[red]❌ {exc}[/red]", border_style="red"))
             sys.exit(1)
-        progress.remove_task(task)
 
-    return result
 
 # ═══════════════════════════════
 # SAVE PROFILE
 # ═══════════════════════════════
 def save_style_profile(analysis):
     BIBLE_DIR.mkdir(parents=True, exist_ok=True)
-    path = STYLE_PROFILE
-    path.write_text(analysis, encoding="utf-8")
-    console.print(f"\n[green]✅ Style profile saved → {path}[/green]")
+    STYLE_PROFILE.write_text(analysis, encoding="utf-8")
+    console.print(f"\n[green]✅ Style profile saved → {STYLE_PROFILE}[/green]")
+
 
 # ═══════════════════════════════
 # MAIN
 # ═══════════════════════════════
 def main():
+    ensure_utf8_console()
     show_header()
 
     console.print(f"\n[dim]Loading your stories from {STORIES_DIR}...[/dim]\n")
@@ -167,6 +152,7 @@ def main():
         ))
     else:
         console.print("\n[dim]Profile not saved.[/dim]")
+
 
 if __name__ == "__main__":
     main()

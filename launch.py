@@ -1,18 +1,25 @@
 import os
 import subprocess
 import sys
+from datetime import datetime
+
+from rich import box
 from rich.console import Console
 from rich.panel import Panel
-from rich.table import Table
-from rich import box
 from rich.prompt import Prompt
-from rich.rule import Rule
-from datetime import datetime
+from rich.table import Table
+
+from config import (BIBLE_DIR, DATA_DIR, MODEL, OUTPUT_DIR, PRESET, REPO_DIR, STORIES_DIR,
+                    ensure_utf8_console)
+from storage import StorageError, clean_folder, folder_stats
+from stories import folder_summary
 
 console = Console()
 
-import shutil
-from config import DATA_DIR, NOVELS_DIR, SHORT_DIR, OUTPUT_DIR, SESSIONS_DIR, REPO_DIR
+
+def wait_for_enter():
+    input("\n[Press Enter to go back]")
+
 
 # ═══════════════════════════════
 # HEADER
@@ -23,14 +30,28 @@ def show_header():
     console.print(Panel.fit(
         "[bold magenta]AI WRITING ASSISTANT[/bold magenta] [white]🖊️[/white]\n"
         f"[dim]Data folder: {DATA_DIR}[/dim]\n"
+        f"[dim]Model: {MODEL} · Prompt preset: {PRESET}[/dim]\n"
         f"[dim]{now}[/dim]",
         border_style="magenta",
         padding=(1, 4)
     ))
 
+
 # ═══════════════════════════════
 # STATS
 # ═══════════════════════════════
+def build_table(title, color, rows):
+    table = Table(title=title, box=box.ROUNDED, border_style=color, header_style=f"bold {color}")
+    table.add_column("File", style="white")
+    table.add_column("Words", style="green")
+    table.add_column("Modified", style="dim")
+    for name, words, modified in rows:
+        table.add_row(name, f"{words:,}", datetime.fromtimestamp(modified).strftime("%Y-%m-%d"))
+    if not rows:
+        table.add_row("[dim]Nothing here yet[/dim]", "—", "—")
+    return table
+
+
 def show_stats():
     console.clear()
     console.print(Panel.fit(
@@ -39,99 +60,44 @@ def show_stats():
         padding=(1, 4)
     ))
 
-    # Novels
-    novels_dir = str(NOVELS_DIR)
-    novel_table = Table(
-        title="📖 Novels",
-        box=box.ROUNDED,
-        border_style="cyan",
-        header_style="bold cyan"
-    )
-    novel_table.add_column("Novel", style="white")
-    novel_table.add_column("Chapters", style="cyan")
-    novel_table.add_column("Words", style="green")
-
-    total_novel_words = 0
-    if os.path.exists(novels_dir):
-        for novel in os.listdir(novels_dir):
-            novel_path = os.path.join(novels_dir, novel)
-            if os.path.isdir(novel_path):
-                chapters = [f for f in os.listdir(novel_path) if f.endswith(".txt")]
-                words = 0
-                for ch in chapters:
-                    with open(os.path.join(novel_path, ch), encoding="utf-8", errors="replace") as f:
-                        words += len(f.read().split())
-                total_novel_words += words
-                novel_table.add_row(
-                    novel.replace("_", " "),
-                    str(len(chapters)),
-                    f"{words:,}"
-                )
-
-    if novel_table.row_count == 0:
-        novel_table.add_row("[dim]No novels yet[/dim]", "—", "—")
-
-    # Short stories
-    short_dir = str(SHORT_DIR)
-    short_table = Table(
-        title="📄 Short Stories",
-        box=box.ROUNDED,
-        border_style="green",
-        header_style="bold green"
-    )
-    short_table.add_column("Story", style="white")
-    short_table.add_column("Words", style="green")
-    short_table.add_column("Saved", style="dim")
-
-    total_short_words = 0
-    if os.path.exists(short_dir):
-        for story in os.listdir(short_dir):
-            if story.endswith(".txt"):
-                path = os.path.join(short_dir, story)
-                with open(path, encoding="utf-8", errors="replace") as f:
-                    content = f.read()
-                words = len(content.split())
-                total_short_words += words
-                modified = os.path.getmtime(path)
-                date = datetime.fromtimestamp(modified).strftime("%Y-%m-%d")
-                short_table.add_row(
-                    story.replace("_", " ").replace(".txt", ""),
-                    f"{words:,}",
-                    date
-                )
-
-    if short_table.row_count == 0:
-        short_table.add_row("[dim]No short stories yet[/dim]", "—", "—")
+    story_rows = folder_summary(STORIES_DIR)
+    output_rows = folder_summary(OUTPUT_DIR)
 
     console.print()
-    console.print(novel_table)
+    console.print(build_table(f"📚 Your stories ({STORIES_DIR})", "cyan", story_rows))
     console.print()
-    console.print(short_table)
+    console.print(build_table(f"✍️  Saved assistant output ({OUTPUT_DIR})", "green", output_rows))
 
-    # Summary
-    total_words = total_novel_words + total_short_words
     console.print()
     console.print(Panel(
-        f"[bold cyan]Total words written:[/bold cyan] [bold white]{total_words:,}[/bold white]\n"
-        f"[bold cyan]Novels in progress:[/bold cyan] [bold white]{novel_table.row_count}[/bold white]\n"
-        f"[bold cyan]Short stories:[/bold cyan] [bold white]{short_table.row_count}[/bold white]",
+        f"[bold cyan]Words in your stories:[/bold cyan] [bold white]{sum(r[1] for r in story_rows):,}[/bold white]\n"
+        f"[bold cyan]Stories:[/bold cyan] [bold white]{len(story_rows)}[/bold white]\n"
+        f"[bold cyan]Saved output files:[/bold cyan] [bold white]{len(output_rows)}[/bold white]",
         title="[bold magenta]Summary[/bold magenta]",
         border_style="magenta",
         padding=(1, 2)
     ))
+    wait_for_enter()
 
-    input("\n[Press Enter to go back]")
 
 # ═══════════════════════════════
 # RUN TOOL
 # ═══════════════════════════════
 def run_tool(script):
-    path = str(REPO_DIR / script)
-    if os.path.exists(path):
-        subprocess.run([sys.executable, path])
-    else:
+    path = REPO_DIR / script
+    if not path.exists():
         console.print(f"\n[red]❌ Tool not found: {path}[/red]")
-        input("\n[Press Enter to go back]")
+        wait_for_enter()
+        return
+    env = dict(os.environ, PYTHONUTF8="1")
+    subprocess.run([sys.executable, str(path)], env=env)
+
+
+def run_doctor():
+    console.clear()
+    run_tool("doctor.py")
+    wait_for_enter()
+
 
 # ═══════════════════════════════
 # CLEAN STORAGE
@@ -140,90 +106,79 @@ def clean_storage():
     console.clear()
     console.print(Panel.fit(
         "[bold red]🗑️  STORAGE MANAGER[/bold red]\n"
-        "[dim]Clean up generated files[/dim]",
+        "[dim]Clean up generated files. Your own stories are never touched.[/dim]",
         border_style="red",
         padding=(1, 4)
     ))
 
     dirs = {
-        "1": ("Output folder", str(OUTPUT_DIR)),
-        "2": ("Sessions", str(SESSIONS_DIR)),
-        "3": ("All novels", str(NOVELS_DIR)),
-        "4": ("All short stories", str(SHORT_DIR)),
+        "1": ("Saved assistant output", OUTPUT_DIR),
+        "2": ("Style profile and story bible", BIBLE_DIR),
     }
 
-    # Show current sizes
-    table = Table(
-        box=box.ROUNDED,
-        border_style="red",
-        header_style="bold red"
-    )
+    table = Table(box=box.ROUNDED, border_style="red", header_style="bold red")
     table.add_column("Option", style="cyan", width=8)
     table.add_column("Folder", style="white")
     table.add_column("Files", style="dim")
     table.add_column("Size", style="dim")
-
     for key, (name, path) in dirs.items():
-        if os.path.exists(path):
-            files = []
-            total_size = 0
-            for root, _, filenames in os.walk(path):
-                for f in filenames:
-                    files.append(f)
-                    total_size += os.path.getsize(os.path.join(root, f))
-            table.add_row(key, name, str(len(files)), f"{total_size // 1024} KB")
-        else:
-            table.add_row(key, name, "0", "0 KB")
+        count, size = folder_stats(path)
+        table.add_row(key, f"{name}\n[dim]{path}[/dim]", str(count), f"{size // 1024} KB")
 
     console.print()
     console.print(table)
-    console.print("\n  [dim]5[/dim] → Back to main menu")
+    console.print("\n  [dim]3[/dim] → Back to main menu")
 
-    choice = Prompt.ask("\n[bold red]Choose[/bold red]", choices=["1", "2", "3", "4", "5"])
-
-    if choice == "5":
+    choice = Prompt.ask("\n[bold red]Choose[/bold red]", choices=["1", "2", "3"])
+    if choice == "3":
         return
 
     name, path = dirs[choice]
-    if console.input(f"\n[red]⚠️  Delete all in {name}? (y/n): [/red]").lower() == "y":
-        if os.path.exists(path):
-            shutil.rmtree(path)
-            os.makedirs(path, exist_ok=True)
-            console.print(f"\n[green]✅ {name} cleaned![/green]")
-        input("\n[Press Enter to go back]")
+    console.print(f"\n[red]⚠️  This permanently deletes everything in {path}[/red]")
+    typed = console.input(f"Type the folder name [bold]{path.name}[/bold] to confirm (anything else cancels): ").strip()
+    try:
+        clean_folder(path, typed, DATA_DIR, protected=[STORIES_DIR])
+    except StorageError as exc:
+        console.print(f"\n[yellow]Cancelled: {exc}[/yellow]")
+    else:
+        console.print(f"\n[green]✅ {name} cleaned![/green]")
+    wait_for_enter()
+
 
 # ═══════════════════════════════
 # MAIN MENU
 # ═══════════════════════════════
 def main():
+    ensure_utf8_console()
     while True:
         show_header()
 
         console.print(Panel(
-            "[bold cyan]1[/bold cyan]  ✍️   Write         → novels and short stories\n"
+            "[bold cyan]1[/bold cyan]  ✍️   Write          → draft with your assistant\n"
             "[bold green]2[/bold green]  🔍  Analyze        → update your style profile\n"
             "[bold magenta]3[/bold magenta]  📊  Stats          → your writing progress\n"
-            "[bold red]4[/bold red]  🗑️   Clean storage  → manage your files\n"
-            "[bold dim]5[/bold dim]  🚪  Exit",
+            "[bold yellow]4[/bold yellow]  🩺  Doctor         → check that everything is set up\n"
+            "[bold red]5[/bold red]  🗑️   Clean storage  → manage generated files\n"
+            "[bold dim]6[/bold dim]  🚪  Exit",
             title="[bold magenta]What do you want to do?[/bold magenta]",
             border_style="magenta",
             padding=(1, 2)
         ))
 
-        choice = Prompt.ask(
-            "[bold magenta]Choose[/bold magenta]",
-            choices=["1", "2", "3", "4", "5"]
-        )
+        choice = Prompt.ask("[bold magenta]Choose[/bold magenta]", choices=["1", "2", "3", "4", "5", "6"])
 
         if choice == "1":
             run_tool("writer.py")
         elif choice == "2":
             run_tool("story_memory.py")
+            wait_for_enter()
         elif choice == "3":
             show_stats()
         elif choice == "4":
-            clean_storage()
+            run_doctor()
         elif choice == "5":
+            clean_storage()
+        elif choice == "6":
             console.print(Panel(
                 "[bold magenta]Happy writing! 🖊️[/bold magenta]\n"
                 "[dim]Your stories are safe on your computer.[/dim]",
@@ -231,6 +186,7 @@ def main():
                 padding=(1, 2)
             ))
             break
+
 
 if __name__ == "__main__":
     main()
