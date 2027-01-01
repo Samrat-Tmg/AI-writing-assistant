@@ -22,15 +22,15 @@ Status legend: ✅ done · 🚧 partly done · ⬜ not started.
 
 | | Item |
 |---|---|
-| ✅ | Windows launcher (`run.bat`) plus `run.sh` for macOS/Linux: check Python and Ollama, create a venv, install requirements, start the app |
-| ✅ | CI running the tests on Windows, macOS and Linux, plus a launcher smoke test on each |
+| ✅ | Windows launcher (`run.bat`) plus `run.sh` for macOS/Linux: check Python and Ollama, create a venv, install requirements, start the app. `run.sh` was run locally on macOS; `run.bat` has not been run by hand |
+| ✅ | CI running the tests on Windows, macOS and Linux, plus a launcher smoke test on each (workflow written; its first run on GitHub is the real Windows verification) |
 | ✅ | `doctor` command: Python version, packages, Ollama reachable, model pulled, folders writable, stories found, style profile present |
 | ✅ | Genre-neutral, configurable prompts; the first-person-present psychological-horror voice is one preset; custom presets are plain text files |
 | ✅ | Style analysis samples *all* stories evenly (not just the first 3000 words of the alphabetically first ones) and reads `.docx`, `.txt` and `.md` |
 | ✅ | Errors are exceptions, not emoji-prefixed strings; unreadable story files are skipped with a warning instead of crashing |
 | ✅ | Safer data handling: user-level default data folder, type-the-folder-name confirmation before deleting, stats that reflect folders the tool really creates |
 | ✅ | pytest suite for all non-LLM logic (Ollama is mocked) |
-| 🚧 | Confirm the Windows path on a real machine and fix whatever CI can't catch (console fonts, antivirus prompts, Ollama on PATH) |
+| ⬜ | Confirm the Windows path on a real machine and fix whatever CI can't catch (console fonts, antivirus prompts, Ollama on PATH) |
 
 ## Next — be useful while revising, not just drafting
 
