@@ -1,18 +1,33 @@
-import os
-from docx import Document
-import ollama
+import sys
+
+from config import BIBLE_DIR, STORIES_DIR, STYLE_PROFILE, ensure_utf8_console, ollama_chat
+from stories import SUPPORTED_SUFFIXES, load_stories, sample_stories, word_count
 from rich.console import Console
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 from rich import box
-from rich.rule import Rule
 from rich.prompt import Confirm
 
 console = Console()
 
-STORIES_DIR = os.path.expanduser("~/Documents/stories")
-BIBLE_DIR = os.path.expanduser("~/writing-assistant/story-bible")
+SAMPLE_WORDS = 3000
+
+ANALYSIS_PROMPT = """You are a literary analyst. Analyze these story excerpts written by the same author and extract:
+
+1. WRITING STYLE - sentence structure, pacing, vocabulary level
+2. TONE - the mood and atmosphere of the writing
+3. RECURRING THEMES - what themes appear across stories?
+4. NARRATIVE VOICE - person and tense, and how the narrator feels
+5. SIGNATURE TECHNIQUES - what makes this writer unique?
+
+The excerpts come from {count} different stories, sampled evenly across each one.
+
+Stories:
+{sample}
+
+Give a detailed analysis in each category."""
+
 
 # ═══════════════════════════════
 # HEADER
@@ -22,38 +37,38 @@ def show_header():
     console.print(Panel.fit(
         "[bold magenta]STYLE ANALYZER 🔍[/bold magenta]\n"
         "[dim]Reads your stories · Learns your voice[/dim]\n"
-        "[dim]Private · Never leaves your Mac[/dim]",
+        "[dim]Private · Never leaves your computer[/dim]",
         border_style="magenta",
         padding=(1, 4)
     ))
 
-# ═══════════════════════════════
-# READ DOCX
-# ═══════════════════════════════
-def read_docx(filepath):
-    doc = Document(filepath)
-    return "\n".join([p.text for p in doc.paragraphs if p.text.strip()])
 
 # ═══════════════════════════════
 # LOAD STORIES
 # ═══════════════════════════════
 def load_all_stories():
-    if not os.path.exists(STORIES_DIR):
+    formats = ", ".join(SUPPORTED_SUFFIXES)
+    if not STORIES_DIR.is_dir():
+        STORIES_DIR.mkdir(parents=True, exist_ok=True)
         console.print(Panel(
-            f"[red]❌ Stories folder not found!\nExpected: {STORIES_DIR}[/red]",
+            f"[red]❌ Stories folder was missing, so I created it:\n{STORIES_DIR}\n"
+            f"Copy your stories ({formats}) into it and run this again.\n"
+            "(Set WRITING_ASSISTANT_STORIES to use another folder.)[/red]",
             border_style="red"
         ))
-        exit()
+        sys.exit(1)
 
-    stories = {}
-    files = [f for f in os.listdir(STORIES_DIR) if f.endswith(".docx")]
+    stories, problems = load_stories(STORIES_DIR)
 
-    if not files:
+    for name, message in problems:
+        console.print(f"[yellow]⚠️  Skipped {name}: {message}[/yellow]")
+
+    if not stories:
         console.print(Panel(
-            "[red]❌ No .docx files found in ~/Documents/stories/[/red]",
+            f"[red]❌ No readable stories ({formats}) found in {STORIES_DIR}[/red]",
             border_style="red"
         ))
-        exit()
+        sys.exit(1)
 
     table = Table(
         title="📚 Your Stories",
@@ -64,75 +79,52 @@ def load_all_stories():
     table.add_column("File", style="white")
     table.add_column("Size", style="dim")
     table.add_column("Status", style="green")
-
-    with Progress(
-        SpinnerColumn(style="cyan"),
-        TextColumn("[cyan]{task.description}"),
-        console=console
-    ) as progress:
-        for filename in files:
-            task = progress.add_task(f"Loading {filename}...", total=None)
-            path = os.path.join(STORIES_DIR, filename)
-            content = read_docx(path)
-            stories[filename] = content
-            size = f"{len(content.split())} words"
-            table.add_row(filename, size, "✅ Loaded")
-            progress.remove_task(task)
+    for name, text in stories.items():
+        table.add_row(name, f"{word_count(text):,} words", "✅ Loaded")
 
     console.print()
     console.print(table)
     return stories
 
+
 # ═══════════════════════════════
 # ANALYZE STYLE
 # ═══════════════════════════════
 def analyze_style(stories):
-    combined = "\n\n---\n\n".join(stories.values())
-    sample = " ".join(combined.split()[:3000])
-
-    prompt = f"""You are a literary analyst. Analyze these story excerpts written by the same author and extract:
-
-1. WRITING STYLE - sentence structure, pacing, vocabulary level
-2. TONE - dark, atmospheric, suspenseful, emotional?
-3. RECURRING THEMES - what themes appear across stories?
-4. NARRATIVE VOICE - first person, third person, how does narrator feel?
-5. SIGNATURE TECHNIQUES - what makes this writer unique?
-
-Stories:
-{sample}
-
-Give a detailed analysis in each category."""
+    sample = sample_stories(stories, total_words=SAMPLE_WORDS)
+    prompt = ANALYSIS_PROMPT.format(count=len(stories), sample=sample)
 
     with Progress(
         SpinnerColumn(style="magenta"),
         TextColumn("[magenta]Analyzing your writing style..."),
         console=console
     ) as progress:
-        task = progress.add_task("analyzing", total=None)
-        response = ollama.chat(model="mistral", messages=[
-            {"role": "user", "content": prompt}
-        ])
-        progress.remove_task(task)
+        progress.add_task("analyzing", total=None)
+        try:
+            return ollama_chat([{"role": "user", "content": prompt}])
+        except RuntimeError as exc:
+            progress.stop()
+            console.print(Panel(f"[red]❌ {exc}[/red]", border_style="red"))
+            sys.exit(1)
 
-    return response["message"]["content"]
 
 # ═══════════════════════════════
 # SAVE PROFILE
 # ═══════════════════════════════
 def save_style_profile(analysis):
-    os.makedirs(BIBLE_DIR, exist_ok=True)
-    path = os.path.join(BIBLE_DIR, "style_profile.txt")
-    with open(path, "w") as f:
-        f.write(analysis)
-    console.print(f"\n[green]✅ Style profile saved → {path}[/green]")
+    BIBLE_DIR.mkdir(parents=True, exist_ok=True)
+    STYLE_PROFILE.write_text(analysis, encoding="utf-8")
+    console.print(f"\n[green]✅ Style profile saved → {STYLE_PROFILE}[/green]")
+
 
 # ═══════════════════════════════
 # MAIN
 # ═══════════════════════════════
 def main():
+    ensure_utf8_console()
     show_header()
 
-    console.print("\n[dim]Loading your stories from ~/Documents/stories/...[/dim]\n")
+    console.print(f"\n[dim]Loading your stories from {STORIES_DIR}...[/dim]\n")
     stories = load_all_stories()
 
     console.print(f"\n[bold cyan]Found {len(stories)} stories — analyzing your style...[/bold cyan]\n")
@@ -153,13 +145,14 @@ def main():
         console.print()
         console.print(Panel(
             "[bold green]✅ Style profile saved![/bold green]\n"
-            "[dim]sam_writer.py will use this automatically.[/dim]\n"
+            "[dim]writer.py will use this automatically.[/dim]\n"
             "[dim]Run this again whenever you add new stories.[/dim]",
             border_style="green",
             padding=(1, 2)
         ))
     else:
         console.print("\n[dim]Profile not saved.[/dim]")
+
 
 if __name__ == "__main__":
     main()
