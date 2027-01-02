@@ -25,3 +25,7 @@
 - Tests: 54 pytest tests for the non-LLM logic, Ollama mocked. CI workflow runs them on ubuntu/windows/macos plus a launcher smoke test.
 - Verified locally (macOS, Python 3.12): `py_compile`, `pytest`, `./run.sh doctor --offline` from a clean clone state, and a scripted pass through the menu/stats/clean flow against a temp data folder. **Not run by hand: Windows (`run.bat`), Python 3.9, or a real Ollama model.** The Windows check is the CI job on `windows-latest`; its first run is still to be seen.
 - Not done yet: see "Next" in the roadmap (story bible, revision reports, continuity checks, diff-based revision).
+
+## 2027-01-02: CI fix
+- CI on `main` was red only for `ubuntu-latest` + Python 3.9: the runner image is now Ubuntu 26.04, which has no Python 3.9 build. Linux 3.9 now runs on `ubuntu-24.04`; everything else (including both Windows jobs) was already green.
+- Story bible (first "Next" item) is still to do.
