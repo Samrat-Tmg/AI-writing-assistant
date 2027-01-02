@@ -10,6 +10,7 @@ It is an **assistant, not a ghostwriter**: you stay in charge of the story.
 - Reads your existing stories (`.docx`, `.txt`, `.md`) and learns your writing style
 - Takes your plot skeletons, scene ideas and rough notes and expands them in your voice
 - Works with any genre; the first-person-present psychological-horror voice is just one preset
+- Checks your own text for overused words and likely passive voice (no AI involved, works offline)
 - Saves everything locally. Your stories never leave your machine
 
 ## Requirements
@@ -60,7 +61,9 @@ python launch.py
 2. **Analyze** to learn your style: menu option 2, or `python story_memory.py`.
    Every story contributes equally to the analysis.
 3. **Write**: menu option 1, or `python writer.py`.
-4. Anything wrong? Run the **doctor**: menu option 4, `run.bat doctor`,
+4. **Check a story** for repeated words and passive voice: menu option 4, or `python checks.py`.
+   The passive-voice list is a heuristic, so expect a few false hits; nothing is changed in your files.
+5. Anything wrong? Run the **doctor**: menu option 5, `run.bat doctor`,
    `./run.sh doctor`, or `python doctor.py`. It checks Python, packages,
    whether Ollama is running, whether the model is pulled, and your folders.
    Add `--offline` to skip the Ollama checks.

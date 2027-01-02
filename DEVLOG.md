@@ -25,3 +25,9 @@
 - Tests: 54 pytest tests for the non-LLM logic, Ollama mocked. CI workflow runs them on ubuntu/windows/macos plus a launcher smoke test.
 - Verified locally (macOS, Python 3.12): `py_compile`, `pytest`, `./run.sh doctor --offline` from a clean clone state, and a scripted pass through the menu/stats/clean flow against a temp data folder. **Not run by hand: Windows (`run.bat`), Python 3.9, or a real Ollama model.** The Windows check is the CI job on `windows-latest`; its first run is still to be seen.
 - Not done yet: story bible, revision reports, continuity checks, diff-based revision.
+
+## 2027-01-02
+- Removed `ROADMAP.md` from the repo; the plan is my own working note, not a project file.
+- Added `checks.py` (menu option 4): repeated-word and passive-voice report for one story. Pure heuristics, no LLM, read-only. 8 new tests (62 total, passing locally on macOS, Python 3.12).
+- Menu renumbered: Doctor is now 5, Clean storage 6, Exit 7.
+- Still open: story bible, continuity checks, diff-based paragraph revision, chapter summaries; Windows and Python 3.9 still unverified locally.

@@ -157,15 +157,16 @@ def main():
             "[bold cyan]1[/bold cyan]  ✍️   Write          → draft with your assistant\n"
             "[bold green]2[/bold green]  🔍  Analyze        → update your style profile\n"
             "[bold magenta]3[/bold magenta]  📊  Stats          → your writing progress\n"
-            "[bold yellow]4[/bold yellow]  🩺  Doctor         → check that everything is set up\n"
-            "[bold red]5[/bold red]  🗑️   Clean storage  → manage generated files\n"
-            "[bold dim]6[/bold dim]  🚪  Exit",
+            "[bold blue]4[/bold blue]  🧐  Check a story   → repeated words and passive voice\n"
+            "[bold yellow]5[/bold yellow]  🩺  Doctor         → check that everything is set up\n"
+            "[bold red]6[/bold red]  🗑️   Clean storage  → manage generated files\n"
+            "[bold dim]7[/bold dim]  🚪  Exit",
             title="[bold magenta]What do you want to do?[/bold magenta]",
             border_style="magenta",
             padding=(1, 2)
         ))
 
-        choice = Prompt.ask("[bold magenta]Choose[/bold magenta]", choices=["1", "2", "3", "4", "5", "6"])
+        choice = Prompt.ask("[bold magenta]Choose[/bold magenta]", choices=["1", "2", "3", "4", "5", "6", "7"])
 
         if choice == "1":
             run_tool("writer.py")
@@ -175,10 +176,14 @@ def main():
         elif choice == "3":
             show_stats()
         elif choice == "4":
-            run_doctor()
+            console.clear()
+            run_tool("checks.py")
+            wait_for_enter()
         elif choice == "5":
-            clean_storage()
+            run_doctor()
         elif choice == "6":
+            clean_storage()
+        elif choice == "7":
             console.print(Panel(
                 "[bold magenta]Happy writing! 🖊️[/bold magenta]\n"
                 "[dim]Your stories are safe on your computer.[/dim]",
