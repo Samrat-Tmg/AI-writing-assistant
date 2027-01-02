@@ -5,7 +5,6 @@ It runs entirely on your own computer (Ollama + a local model): no cloud, no
 API keys, no data collection. It works offline once the model is downloaded.
 
 It is an **assistant, not a ghostwriter**: you stay in charge of the story.
-See [ROADMAP.md](ROADMAP.md) for where it is heading.
 
 ## What it does
 - Reads your existing stories (`.docx`, `.txt`, `.md`) and learns your writing style
