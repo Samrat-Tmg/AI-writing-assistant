@@ -27,7 +27,7 @@
 - Not done yet: story bible, revision reports, continuity checks, diff-based revision.
 
 ## 2027-01-02
-- Removed `ROADMAP.md` from the repo; the plan is my own working note, not a project file.
 - Added `checks.py` (menu option 4): repeated-word and passive-voice report for one story. Pure heuristics, no LLM, read-only. 8 new tests (62 total, passing locally on macOS, Python 3.12).
+- Trimmed `.gitignore` to what this project needs.
 - Menu renumbered: Doctor is now 5, Clean storage 6, Exit 7.
 - Still open: story bible, continuity checks, diff-based paragraph revision, chapter summaries; Windows and Python 3.9 still unverified locally.
