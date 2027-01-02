@@ -8,8 +8,8 @@
 - Noticed: the system prompt is still hardcoded to first-person-present psychological horror; style analysis only samples the first 3000 words.
 - Next: (b) Windows launcher and remaining POSIX assumptions, then (c)/(d).
 
-## 2027-01-01 (later): roadmap and "Now" phase
-- Added `ROADMAP.md` (Now / Next / Later). Direction: assistant, not ghostwriter; local-first.
+## 2027-01-01 (later): "Now" phase
+- Direction: assistant, not ghostwriter; local-first.
 - Review fixes from PR #1:
   - `writer.py` no longer guesses errors from `output.startswith("❌")`; `generate()` raises `RuntimeError` and `main()` catches it. (A test covers model output that itself starts with ❌.)
   - `launch.py`: all imports at the top, `pathlib` throughout, no more `os.path`/`os.walk` mix.
@@ -24,4 +24,10 @@
 - `writer.py` now continues without a style profile (with a notice) instead of refusing to start, and never overwrites an existing output file.
 - Tests: 54 pytest tests for the non-LLM logic, Ollama mocked. CI workflow runs them on ubuntu/windows/macos plus a launcher smoke test.
 - Verified locally (macOS, Python 3.12): `py_compile`, `pytest`, `./run.sh doctor --offline` from a clean clone state, and a scripted pass through the menu/stats/clean flow against a temp data folder. **Not run by hand: Windows (`run.bat`), Python 3.9, or a real Ollama model.** The Windows check is the CI job on `windows-latest`; its first run is still to be seen.
-- Not done yet: see "Next" in the roadmap (story bible, revision reports, continuity checks, diff-based revision).
+- Not done yet: story bible, revision reports, continuity checks, diff-based revision.
+
+## 2027-01-02
+- Added `checks.py` (menu option 4): repeated-word and passive-voice report for one story. Pure heuristics, no LLM, read-only. 8 new tests (62 total, passing locally on macOS, Python 3.12).
+- Trimmed `.gitignore` to what this project needs.
+- Menu renumbered: Doctor is now 5, Clean storage 6, Exit 7.
+- Still open: story bible, continuity checks, diff-based paragraph revision, chapter summaries; Windows and Python 3.9 still unverified locally.
